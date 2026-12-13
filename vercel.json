@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://scientific-brewhouse-qubicon-api.vercel.app/api/:path*"
+      "destination": "https://scientific-brewhouse-qubicon-api-git-qubicon-bd0c1f-diego-b7ec.vercel.app/api/:path*"
     },
     {
       "source": "/(.*)",
