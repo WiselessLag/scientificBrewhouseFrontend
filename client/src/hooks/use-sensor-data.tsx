@@ -46,17 +46,44 @@ export async function fetchSensorData(
   signal: AbortSignal,
 ): Promise<SensorResponse> {
   async function fetchDay(date?: string): Promise<SensorResponse> {
-    const route = date ? `history/${sensorType}/${date}` : `live/${sensorType}`;
     const params = new URLSearchParams();
     if (sensorType === "gaerung") params.set("view", "qubicon");
     if (processId) params.set("processId", processId);
     const query = params.size ? `?${params}` : "";
-    const res = await fetch(`/api/${route}${query}`, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`Sensor API returned ${res.status}`);
-    const body: unknown = await res.json();
+    async function read(type: string): Promise<unknown> {
+      const route = date ? `history/${type}/${date}` : `live/${type}`;
+      const res = await fetch(`/api/${route}${query}`, {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]), cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`Sensor API returned ${res.status}`);
+      return res.json();
+    }
+    if (sensorType === "maischen") {
+      const [mash, boil] = await Promise.allSettled([
+        read("maischen").then(parseSamples), read("hopfenkochen").then(parseSamples),
+      ]);
+      if (mash.status === "rejected" && boil.status === "rejected") throw new Error("Brewing measurements are unavailable");
+      const byTime = new Map<string, SensorData>();
+      if (mash.status === "fulfilled") {
+        for (const sample of mash.value) byTime.set(sample.timestamp, sample);
+      }
+      if (boil.status === "fulfilled") {
+        for (const { timestamp, fuellstand, kochtemperatur } of boil.value) {
+          const sample = { ...(byTime.get(timestamp) ?? { timestamp }) };
+          if (typeof fuellstand === "number") sample.fuellstand = fuellstand;
+          if (typeof kochtemperatur === "number") sample.kochtemperatur = kochtemperatur;
+          if (Object.keys(sample).length > 1) byTime.set(timestamp, sample);
+        }
+      }
+      const data = [...byTime.values()].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+      const last = data[data.length - 1];
+      let connectionStatus: ConnectionStatus | undefined;
+      if (isLiveMode && last) {
+        connectionStatus = Date.now() - Date.parse(last.timestamp) > 180_000 ? "stale" : "connected";
+      }
+      return { data, processes: [], metrics: [], connectionStatus, incomplete: mash.status === "rejected" || boil.status === "rejected" };
+    }
+    const body = await read(sensorType);
     if (sensorType !== "gaerung") {
       return { data: parseSamples(body), processes: [], metrics: [] };
     }

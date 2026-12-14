@@ -60,8 +60,10 @@ function getMetricsMap(t) {
       { key: "restextrakt", label: t("metrics.extract"), color: "#3B82F6", unit: "%", icon: <Cloudy className="w-4 h-4" /> },
     ],
     maischen: [
-      { key: "temperatur", label: t("metrics.temperature"), color: "#10B981", unit: "°C", icon: <Thermometer className="w-4 h-4" /> },
-      { key: "fuellstand", label: t("metrics.level"), color: "#F59E0B", unit: "%", icon: <Gauge className="w-4 h-4" /> },
+      { key: "temperatur", label: t("metrics.mashKettleTemperature"), color: "#10B981", unit: "°C", icon: <Thermometer className="w-4 h-4" /> },
+      { key: "laeutertemperatur", label: t("metrics.lauterTemperature"), color: "#0891B2", unit: "°C", icon: <Thermometer className="w-4 h-4" /> },
+      { key: "fuellstand", label: t("metrics.boilKettleLevel"), color: "#F59E0B", unit: "%", icon: <Gauge className="w-4 h-4" /> },
+      { key: "kochtemperatur", label: t("metrics.boilKettleTemperature"), color: "#F43F5E", unit: "°C", icon: <Thermometer className="w-4 h-4" /> },
       { key: "stammwuerze", label: t("metrics.stammwuerze"), color: "#8B5CF6", unit: "°P", icon: <Droplets className="w-4 h-4" /> },
     ],
   };
@@ -84,7 +86,10 @@ export function SensorChart({ sensorType, title, icon }) {
   const activeProcess = processes?.find(process => process.id === selectedProcessId);
   const metrics = useMemo(() => {
     const defaults = getMetricsMap(t);
-    if (!isFermentation) return defaults.maischen;
+    if (!isFermentation) return defaults.maischen.filter(metric =>
+      (metric.key !== "kochtemperatur" && metric.key !== "stammwuerze") ||
+      data?.some(sample => sample[metric.key] != null),
+    );
     return (response?.metrics ?? []).map((metric, index) => {
       const style = defaults.gaerung.find(item => item.key === metric.key);
       return {
@@ -94,28 +99,12 @@ export function SensorChart({ sensorType, title, icon }) {
         icon: style?.icon ?? <Activity className="w-4 h-4" />,
       };
     });
-  }, [isFermentation, response?.metrics, t]);
+  }, [data, isFermentation, response?.metrics, t]);
 
   const processedData = useMemo(() => {
     if (!data?.length) return [];
-    const sorted = data.slice().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
-    if (!isLiveMode && !isFermentation) {
-      const halfHourlyMap = new Map();
-
-      sorted.forEach((d) => {
-        const date = new Date(d.timestamp);
-        const slot = date.getMinutes() < 30 ? "00" : "30";
-        const key30min = date.toISOString().slice(0, 13) + ":" + slot;
-        if (!halfHourlyMap.has(key30min)) {
-          halfHourlyMap.set(key30min, d);
-        }
-      });
-
-      return Array.from(halfHourlyMap.values());
-    }
-
-    return sorted;
-  }, [data, isLiveMode, isFermentation]);
+    return data.slice().sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  }, [data]);
 
   const chartData = useMemo(() => {
     const datasets = metrics.map((metric: { key: string; label: any; color: string; }) => {
