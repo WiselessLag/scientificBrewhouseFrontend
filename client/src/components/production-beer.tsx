@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useLanguage } from "@/components/language-provider";
-import wienerLagerImg from "@/components/img/Wiener-Lager.jpg";
 import { Loader2, Beer, Droplets, Gauge, ThermometerSun } from "lucide-react";
 
 export function ProductionBeer() {
@@ -24,33 +23,17 @@ export function ProductionBeer() {
     totalDays?: number;
   };
 
-  const { data: beer, isLoading, isError } = useQuery<Beer>({
+  const { data: beer, isLoading, isError } = useQuery<Beer | null>({
     queryKey: ["active-beer"],
     queryFn: async () => {
       const res = await fetch("/api/beer/active");
+      if (res.status === 404) return null;
       if (!res.ok) throw new Error("Fehler beim Laden des Bieres");
       return res.json();
     },
     retry: false,
     staleTime: 30000,
   });
-
-  // Platzhalter-Bier wenn keine Daten verfügbar sind
-  const placeholderBeer: Beer = {
-    name: "Wiener Lager",
-    type: "Vienna Lager",
-    abv: 5.2,
-    ibu: 22,
-    og: 1.052,
-    fg: 1.012,
-    description: "Ein klassisches Wiener Lager mit malzigem Charakter und ausgewogener Bitterkeit. Kupfergoldene Farbe mit cremigem Schaum.",
-    ingredients: ["Wiener Malz", "Hopfen Saaz", "Lagerhefe", "Wasser"],
-    imageUrl: wienerLagerImg,
-    status: "production",
-    brewDate: new Date().toISOString().split("T")[0],
-    productionDay: 8,
-    totalDays: 21,
-  };
 
   if (isLoading) {
     return (
@@ -64,9 +47,22 @@ export function ProductionBeer() {
     );
   }
 
-  // Bei Fehler oder fehlenden Daten: Platzhalter verwenden
-  const displayBeer = beer || placeholderBeer;
-  const isPlaceholder = !beer || isError;
+  if (isError || !beer) {
+    return (
+      <Card className="overflow-hidden border-0 bg-gradient-to-br from-card/95 to-card shadow-xl">
+        <CardHeader>
+          <CardTitle>{t("beer.currentBeer")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <p role="status" className="text-sm text-muted-foreground">
+            {t(isError ? "sensors.unavailable" : "beer.noActiveBeer")}
+          </p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const displayBeer = beer;
   const isProduction = displayBeer.status === "production";
 
   // Berechne Fortschritt
@@ -75,7 +71,7 @@ export function ProductionBeer() {
     : 0;
 
   return (
-    <Card className={`${isPlaceholder ? "opacity-95" : ""} overflow-hidden border-0 bg-gradient-to-br from-card/95 to-card shadow-xl hover:shadow-2xl transition-all duration-300 backdrop-blur-sm`}>
+    <Card className="overflow-hidden border-0 bg-gradient-to-br from-card/95 to-card shadow-xl hover:shadow-2xl transition-all duration-300 backdrop-blur-sm">
       <CardHeader className="pb-4 space-y-3">
         <div className="flex items-start justify-between">
           <div className="space-y-1">
@@ -85,11 +81,6 @@ export function ProductionBeer() {
             <p className="text-xs text-muted-foreground">Live Produktionsstatus</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            {isPlaceholder && (
-              <Badge variant="outline" className="text-xs border-amber-500/50 text-amber-600 dark:text-amber-400">
-                Beispieldaten
-              </Badge>
-            )}
             {isProduction ? (
               <Badge className="bg-gradient-to-r from-green-500 to-emerald-500 text-white flex items-center gap-1.5 animate-pulse shadow-lg shadow-green-500/50 px-3 py-1">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
